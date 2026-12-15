@@ -62,9 +62,8 @@ supported points, not your own trading thesis:
   clarify a view or setup; omit product-feature, fee and coupon catalogues.
 
 Attribute claims, forecasts and policy opinions ("she expects", "he argues").
-A speaker's account of a market event is not independently verified fact.
-Attribute it, or verify
-against `sec-edgar`, `yahoo-finance` or `alphavantage` and name the source.
+For independent verification, use `sec-edgar` for company filings and
+`yahoo-finance` for prices. Name the source you checked.
 Preserve uncertainty, material caveats and conflicting views; never turn "could"
 into "will". Quote numbers exactly; never round, convert, calculate or invent
 figures. Do not invent signals,

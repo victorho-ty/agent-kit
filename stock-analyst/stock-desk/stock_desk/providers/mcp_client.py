@@ -1,21 +1,6 @@
 """The bundle as an MCP client.
 
-The desk's news, sentiment and macro all come from MCP servers. The question is
-only *who holds the client end of the pipe*, and the answer here is Python
-rather than the agent -- which is the single decision that makes MCP-sourced
-news affordable at all.
-
-Measured on this watchlist: one ``get_news`` call returns about 6,400 tokens of
-JSON for ten stories, of which title, url, date and provider -- everything the
-desk actually stores -- is roughly 15%. One ``news_sentiment`` call returns
-28,000. Ten symbols twice a day is ~128k tokens of intake before a single word
-is written. Routed through the agent that lands in context every run; routed
-through here it lands in SQLite once, and the agent reads the same ~2k report it
-always did.
-
-So nothing in this module returns a payload to a caller who will show it to a
-model. Callers parse, filter and store; :mod:`stock_desk.report` decides what
-little of it is worth saying.
+The desk fetches Yahoo Finance headlines and macro data through MCP.
 
 ## Sessions, and why calls are batched
 

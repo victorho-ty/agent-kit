@@ -31,7 +31,7 @@ from . import settings
 from .errors import DatabaseError
 from .models import Bar, Fundamentals, Trade
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
@@ -90,8 +90,8 @@ CREATE TABLE IF NOT EXISTS news (
     -- the same story often enough that "who said so" is worth being able to ask.
     feed           TEXT NOT NULL DEFAULT '',
     summary        TEXT,
-    -- Alpha Vantage model output, null on Yahoo rows. Null means unscored; it
-    -- is never defaulted to zero, which would read as genuinely neutral.
+    sentiment_json TEXT,
+    -- Historical vendor fields, retained for existing ledgers.
     sentiment_score REAL,
     sentiment_label TEXT,
     relevance       REAL,
@@ -199,14 +199,25 @@ def connect(path: Path | None = None) -> Iterator[sqlite3.Connection]:
 def _migrate(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
     row = conn.execute("SELECT version FROM schema_version").fetchone()
-    if row is None:
-        conn.execute("INSERT INTO schema_version (version) VALUES (?)", (SCHEMA_VERSION,))
-    elif row["version"] > SCHEMA_VERSION:
+    if row is not None and row["version"] > SCHEMA_VERSION:
         raise DatabaseError(
             f"database is at schema v{row['version']}, this build understands v{SCHEMA_VERSION}",
             found=row["version"],
             expected=SCHEMA_VERSION,
         )
+    if row is None or row["version"] < SCHEMA_VERSION:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if not any(column["name"] == "sentiment_json"
+                       for column in conn.execute("PRAGMA table_info(news)")):
+                conn.execute("ALTER TABLE news ADD COLUMN sentiment_json TEXT")
+            conn.execute(
+                "INSERT INTO schema_version (version) SELECT ? "
+                "WHERE NOT EXISTS (SELECT 1 FROM schema_version)",
+                (SCHEMA_VERSION,),
+            )
+            conn.execute("UPDATE schema_version SET version = ? WHERE version < ?",
+                         (SCHEMA_VERSION, SCHEMA_VERSION))
 
 
 # --------------------------------------------------------------------------- bars
@@ -416,15 +427,7 @@ def finish_run(
 
 
 def last_success(conn: sqlite3.Connection, kind: str) -> datetime | None:
-    """When a run of this kind last completed without erroring.
-
-    This is what "since the last run" means to the feeds: Alpha Vantage takes a
-    ``time_from`` and honours it, so the window is the real gap between polls
-    rather than a fixed lookback that either re-reads yesterday or skips a day
-    after an outage. A failed run is deliberately not a boundary -- if the last
-    attempt errored, the one before it is still the last time anything was
-    actually read.
-    """
+    """Return the start time of the last successful or partial run of this kind."""
     row = conn.execute(
         """SELECT started_at FROM runs
            WHERE kind = ? AND status IN ('ok', 'partial') AND finished_at IS NOT NULL

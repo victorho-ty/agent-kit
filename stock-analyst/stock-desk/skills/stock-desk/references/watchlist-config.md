@@ -168,8 +168,7 @@ them. A series never reported before is never pending: the first sight of a leve
 is a starting point, not an event.
 
 Each series declares how stale it may get before it is worth an Alpha Vantage
-call — six hours for the yields, twenty-four for the monthly figures. That
-matters because the free tier's 25 calls a day are shared with the news poller.
+call — six hours for the yields, twenty-four for the monthly figures.
 
 ## Report settings
 

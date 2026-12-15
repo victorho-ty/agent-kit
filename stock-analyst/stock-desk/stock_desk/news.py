@@ -1,16 +1,9 @@
 """News intake: fetch on a schedule, alert on an event.
 
-Headlines come from two MCP servers -- Yahoo Finance for uncapped breadth and
-Alpha Vantage for scored sentiment -- via :mod:`stock_desk.feeds`, which also
-decides whether an article is about the ticker it arrived under. Nothing is
-fetched over a keyword search: the Google News RSS this module used to spray
-across every ticker, competitor and sector phrase produced twenty-seven requests
-a poll and a majority of results that were about somebody else.
+Yahoo Finance supplies headlines and summaries. The ticker alias gate and
+materiality classifier run before JEV scores pending stories.
 
-The split this module exists to enforce:
-
-* :func:`poll` runs on a timer, writes rows, and tells nobody. It is pure Python
-  and costs no model tokens however often it runs.
+* :func:`poll` runs on a timer, writes rows, and tells nobody.
 * :func:`pending` returns only rows whose ``notified_at`` is null, clustered so
   one story carried by four outlets is one entry.
 
@@ -36,13 +29,14 @@ an accident not worth persisting.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sqlite3
 import urllib.parse
 from dataclasses import replace
 from datetime import datetime
 
-from . import feeds, materiality
+from . import feeds, materiality, sentiment
 from .db import normalize
 from .models import NewsItem, Story, TickerConfig
 
@@ -246,9 +240,9 @@ def store(
             """
             INSERT INTO news (ticker, peer_of, url_hash, url, title, source,
                               published_at, published_text, first_seen_at, notified_at,
-                              feed, summary, sentiment_score, sentiment_label, relevance,
+                              feed, summary,
                               event_class, materiality, band, suppressed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (ticker, url_hash) DO NOTHING
             """,
             (
@@ -264,9 +258,6 @@ def store(
                 stamped,
                 item.feed,
                 item.summary,
-                item.sentiment_score,
-                item.sentiment_label,
-                item.relevance,
                 verdict.event_class,
                 verdict.score,
                 verdict.band,
@@ -298,29 +289,15 @@ def poll(
     conn: sqlite3.Connection,
     entries: list[TickerConfig],
     now: datetime,
-    av_budget: int = 0,
-    since: datetime | None = None,
+    *,
+    sentiment_budget: int = 12,
+    cluster_threshold: float = 0.6,
     held: frozenset[str] | set[str] = frozenset(),
 ) -> dict:
-    """Fetch both feeds and store what has not been seen. Tells nobody.
-
-    ``av_budget`` is the number of Alpha Vantage calls this poll may spend, and
-    it is a hard ceiling rather than a hint. The free tier allows 25 a day for
-    the whole profile, macro readings included, so a poller helping itself to as
-    many as it liked would take the macro section down with it partway through
-    the afternoon. Zero means Yahoo only, which is a complete and perfectly
-    usable poll -- it simply carries no sentiment scores.
-
-    Yahoo is always polled and is never budgeted: it is free and uncapped, and it
-    is what keeps the desk working when the Alpha Vantage key is missing or its
-    quota is gone.
-    """
+    """Fetch Yahoo headlines and score pending stories within the JEV budget."""
     active = [entry for entry in entries if entry.wants("competitor")]
 
-    # Computed once, before anything is inserted. A ticker's *first* poll is
-    # silent by design -- a back catalogue is not news -- and evaluating this
-    # per-request would let the first feed for a ticker seed it and the second
-    # report as new.
+    # Seed a ticker's first poll silently, including all its competitor feeds.
     already_seeded = {row["ticker"] for row in conn.execute("SELECT DISTINCT ticker FROM news")}
 
     plan: list[tuple[str, str, str | None, tuple[str, ...]]] = []
@@ -328,19 +305,6 @@ def poll(
         plan.extend(feeds.yahoo_requests(entry))
 
     items, failures = feeds.yahoo_news(plan)
-
-    av_spent = 0
-    if av_budget > 0:
-        subjects = [
-            (entry.ticker, feeds.aliases(entry.ticker, entry.company_name))
-            for entry in active
-        ][:av_budget]
-        av_items, av_failures, av_spent = feeds.alphavantage_news(
-            subjects,
-            time_from=feeds.av_time_from(since) if since else None,
-        )
-        items.extend(av_items)
-        failures.extend(av_failures)
 
     before = int(
         conn.execute("SELECT COUNT(*) AS n FROM news WHERE suppressed = 1").fetchone()["n"]
@@ -362,27 +326,35 @@ def poll(
         conn.execute("SELECT COUNT(*) AS n FROM news WHERE suppressed = 1").fetchone()["n"]
     )
 
+    stories = pending(
+        conn, cluster_threshold, tickers=[entry.ticker for entry in active], held=held
+    ) if active else []
+    scoring = sentiment.score_pending(conn, active, stories, sentiment_budget)
+
     if not plan:
         status = "skipped"
     elif failures and not items:
         status = "error"
-    elif failures:
+    elif failures or scoring["failures"]:
         status = "partial"
     else:
         status = "ok"
 
     return {
         "status": status,
-        "feeds": ["yahoo"] + (["alphavantage"] if av_spent else []),
+        "feeds": ["yahoo"] if plan else [],
         "yahoo_requests": len(plan),
-        "alphavantage_calls": av_spent,
+        "sentiment_budget": sentiment_budget,
+        "sentiment_calls": scoring["calls"],
+        "sentiment_scored": scoring["scored"],
+        "sentiment_deferred": scoring["deferred"],
         "seen": len(items),
         "new": inserted,
         "suppressed": after - before,
         "suppressed_by_class": suppression_breakdown(conn, now.isoformat()[:10]),
         "absorbed": absorbed,
         "seeded_tickers": sorted({t for _, t, _, _ in plan} - already_seeded),
-        "failures": failures,
+        "failures": failures + scoring["failures"],
     }
 
 
@@ -403,9 +375,7 @@ def _rows_to_items(rows) -> list[NewsItem]:
             item_id=row["id"],
             feed=row["feed"],
             summary=row["summary"],
-            sentiment_score=row["sentiment_score"],
-            sentiment_label=row["sentiment_label"],
-            relevance=row["relevance"],
+            sentiment=json.loads(row["sentiment_json"]) if row["sentiment_json"] else None,
             event_class=row["event_class"],
             materiality=row["materiality"],
             band=row["band"],

@@ -9,8 +9,8 @@ Hermes owns the channel. These tools return JSON and file paths.
 ## Four readings, one bundle
 
 - **Technical** — the compression that precedes a breakout.
-- **News** — from Yahoo Finance and Alpha Vantage over MCP, filtered by a
-  materiality classifier before anything can reach a report.
+- **News** — Yahoo Finance headlines and summaries, filtered for materiality
+  and scored for ticker-specific sentiment by TypeSafe JEV.
 - **Sector** — whether a name moved with its group or against it.
 - **Macro** — Fed funds, Treasury yields and the 2s10s curve, reported only on
   change.
@@ -19,9 +19,7 @@ Plus the portfolio, watched for corporate events and alerted on the event rather
 than on a schedule. One bundle because they share every expensive part: the bar
 cache, the indicator engine, the news dedupe table and the chart renderer.
 
-**Python is the MCP client, not the agent.** That is the decision the token
-budget rests on — raw feed JSON is ~128k tokens a day; the report the agent
-actually reads is ~1.7k.
+Python fetches and filters the feeds. The agent reads the report payload.
 
 ## Install
 
@@ -30,6 +28,9 @@ cd ~/projects/hermes/profile-stock-analyst/stock-desk
 uv sync
 ln -s "$PWD/.venv/bin/stockctl" ~/.local/bin/stockctl
 ```
+
+Set `TYPESAFE_API_KEY` in the environment used by `stockctl` and Hermes cron.
+`STOCK_DESK_SENTIMENT_MODEL` defaults to `jev-latest`.
 
 State lives in `~/.local/share/hermes-stock-analyst/` — scoped to the **profile**,
 not the bundle, so a second bundle added to this profile shares one state
@@ -53,11 +54,9 @@ stockctl run pre-us-open --commit
 Run `stockctl schedule` for the pre-open time — it moves with US daylight saving
 and Hong Kong does not.
 
-Between runs the desk is silent. Detection writes to the database; alerting is
-driven by a null `notified_at`, so a poll costs no tokens and interrupts nobody.
-
-Alpha Vantage's free tier is 25 calls a day for the whole profile. The two runs
-budget 17 between them, leaving eight for questions asked by hand.
+Polls store news for the next report. JEV scores up to `report.max_stories`
+pending stories per poll by default. Alpha Vantage serves macro, with budgets
+of three calls in the morning and two before the US open.
 
 ## What it detects
 

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Swing-trading watchlist, breakout-setup detection and portfolio event alerting for the Hermes stock-analyst profile"
 requires-python = ">=3.12"
 
-# Four runtime dependencies, each earning its place:
+# Runtime dependencies:
 #
 # * `yfinance` is the primary provider: daily OHLCV, 52-week range, trailing and
 #   forward P/E, the earnings and ex-dividend calendar, and per-ticker news, for
@@ -22,8 +22,8 @@ requires-python = ">=3.12"
 #   only falls back to this one, which is what makes Asia/Hong_Kong resolve on
 #   Windows and in minimal containers.
 #
-# * `mcp` is the client half of the Model Context Protocol. News, sentiment and
-#   macro all arrive from MCP servers, and this is what lets *Python* hold the
+# * `mcp` is the client half of the Model Context Protocol. News and macro
+#   arrive from MCP servers, and this is what lets Python hold the
 #   client end of that pipe rather than the agent -- the difference between
 #   ~128k tokens a day of raw feed JSON crossing model context and none of it.
 #   Pinned below 2.0: the servers this profile uses are built against the 1.x
@@ -38,6 +38,7 @@ dependencies = [
     "exchange-calendars>=4.5",
     "tzdata>=2024.1",
     "mcp>=1.19,<2",
+    "typesafe-sdk>=0.7.3",
 ]
 
 [project.scripts]

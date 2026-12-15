@@ -209,10 +209,7 @@ class NewsItem:
     Three groups of fields, and they are not interchangeable:
 
     * **Observed** -- ``title`` through ``summary``, copied from the feed.
-    * **Vendor-derived** -- ``sentiment_score``, ``sentiment_label`` and
-      ``relevance`` are Alpha Vantage model output, absent on Yahoo items. They
-      are labelled, never averaged with anything, and never allowed to stand in
-      for a judgement the desk makes itself.
+    * **Model-derived** -- ``sentiment`` is the cached JEV Score for this ticker.
     * **Desk-derived** -- ``event_class``, ``materiality`` and ``band`` come from
       :mod:`stock_desk.materiality`, computed on the way in so that the ranking
       is fixed at intake rather than recomputed differently on each read.
@@ -227,12 +224,9 @@ class NewsItem:
     peer_of: str | None = None  # set when the story is about a competitor
     url_hash: str = ""
     item_id: int | None = None
-    feed: str = ""  # yahoo | alphavantage -- which server carried it
+    feed: str = ""
     summary: str | None = None
-    # Vendor model output. Alpha Vantage only; None is "not scored", never zero.
-    sentiment_score: float | None = None
-    sentiment_label: str | None = None
-    relevance: float | None = None
+    sentiment: dict | None = None
     # Desk judgement, stamped by news.store().
     event_class: str | None = None
     materiality: int | None = None

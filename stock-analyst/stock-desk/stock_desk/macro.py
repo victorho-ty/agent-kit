@@ -28,8 +28,8 @@ regimes, which is backwards.
 
 ## The call budget is the binding constraint
 
-Alpha Vantage's free tier allows 25 calls a day for the whole profile, shared
-with news. Six series refreshed twice daily would spend twelve of them to learn
+Alpha Vantage's free tier allows 25 calls a day. Six series refreshed
+twice daily would spend twelve of them to learn
 that three monthly figures had not changed. Each series therefore declares how
 stale it may get, and :func:`refresh` skips anything read recently and stops
 dead when its budget runs out -- returning what it spent so the caller can keep
@@ -42,13 +42,13 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from .errors import FetchError
-from .feeds import ALPHAVANTAGE
 from .models import MacroReading, MacroSeries, MacroSettings
 from .providers import mcp_client
 
+ALPHAVANTAGE = "alphavantage"
+
 # Yields move daily and are the reason this module exists. The monthly figures
-# change twelve times a year, so refreshing them hourly buys nothing and costs
-# the news poller its budget.
+# change twelve times a year, so refreshing them hourly wastes calls.
 DEFAULT_SERIES: tuple[MacroSeries, ...] = (
     MacroSeries(
         key="ust_2y",

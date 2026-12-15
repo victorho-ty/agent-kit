@@ -1,19 +1,7 @@
 """Is this headline an event, or is it filler?
 
-Both feeds need this and neither provides it.
-
-Alpha Vantage ships a ``relevance_score`` that looks like the answer and is not.
-Measured against a live NVDA query: every one of fifty items scored above 0.52,
-and the 1.00 bucket held "Meet Madison Huang, daughter of multibillionaire Nvidia
-CEO Jensen Huang" alongside "NVIDIA Corporation $NVDA Stake Increased by Paladin
-Wealth LLC" -- gossip and routine 13F churn, both maximally *relevant* to NVDA
-and both worth nothing. The vendor labelled that second one **Bullish**, which is
-the whole argument for classifying before trusting a sentiment score rather than
-after. Yahoo's per-symbol feed carries the same freight under different bylines.
-
-So relevance is not materiality. Relevance asks "is this about the company";
-materiality asks "does this change anything". Only the second one is worth
-waking somebody for.
+Materiality decides whether a Yahoo Finance headline belongs in a report.
+It also determines which pending stories are sent to JEV for sentiment.
 
 ## Noise is tested first, and wins
 

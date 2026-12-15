@@ -79,29 +79,14 @@ def scan(
 
 
 def _sentiment_payload(story) -> dict | None:
-    """The vendor's ticker-level reading, when Alpha Vantage carried the story.
-
-    Averaged across the cluster only when more than one copy was scored, and
-    labelled `derived` wherever it goes. A sentiment score is a vendor model's
-    output over an article, not an observation about the company, and it must
-    never travel unlabelled into a place where it reads as a fact.
-    """
-    scored = [i for i in story.items if i.sentiment_score is not None]
-    if not scored:
-        return None
-    return {
-        "score": round(sum(i.sentiment_score for i in scored) / len(scored), 3),
-        "label": scored[0].sentiment_label,
-        "scored_copies": len(scored),
-        "vendor": "alphavantage",
-        "basis": "derived: vendor model over the article text, not an observation",
-    }
+    return next((item.sentiment for item in story.items if item.sentiment is not None), None)
 
 
 def _story_payload(story) -> dict:
     peers = sorted({item.peer_of for item in story.items if item.peer_of})
     verdict = story.verdict
     return {
+        "ticker": story.items[0].ticker,
         "title": story.title,
         "url": story.url,
         "sources": list(story.sources),

@@ -268,14 +268,13 @@ def cmd_news_poll(args) -> int:
         run_id = db.start_run(conn, "news_poll", now)
         entries = [entry for entry in config.tickers if entry.enabled]
         held = frozenset(portfolio.open_tickers(db.load_trades(conn)))
-        # The window is the gap since news last read cleanly, not a fixed
-        # lookback: Alpha Vantage honours time_from, so this neither re-reads
-        # yesterday nor loses a day after an outage.
-        since = db.last_success(conn, "news_poll")
         result = news.poll(
-            conn, entries, now, av_budget=args.av_budget, since=since, held=held
+            conn, entries, now,
+            sentiment_budget=(config.report.max_stories if args.sentiment_budget is None
+                              else args.sentiment_budget),
+            cluster_threshold=config.report.cluster_threshold,
+            held=held,
         )
-        result["since"] = since.isoformat() if since else None
         db.finish_run(conn, run_id, clock.now(), result["status"], json.dumps(result["failures"]))
         result["ok"] = result["status"] != "error"
         return _emit(result)
@@ -520,14 +519,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     news_poll = news_parser.add_parser("poll", help="fetch feeds (silent; wakes nobody)")
     news_poll.add_argument(
-        "--av-budget",
+        "--sentiment-budget",
         type=int,
-        default=0,
-        help=(
-            "how many Alpha Vantage calls this poll may spend (default 0 = Yahoo "
-            "only). The free tier allows 25 a day across the whole profile, macro "
-            "readings included."
-        ),
+        help="max JEV calls (default: report.max_stories; 0 skips scoring)",
     )
     news_poll.set_defaults(func=cmd_news_poll)
 

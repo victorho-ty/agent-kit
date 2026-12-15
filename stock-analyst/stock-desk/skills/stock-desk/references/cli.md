@@ -56,22 +56,19 @@ refreshes fundamentals too.
 `degraded` lists tickers served by the Stooq fallback because yfinance failed.
 Prices are usable; a persistent entry is worth reporting.
 
-### `stockctl news poll [--av-budget N]`
+### `stockctl news poll [--sentiment-budget N]`
 
-Reads the Yahoo Finance feed for every enabled ticker and each declared
-competitor, then — if `--av-budget` allows it — Alpha Vantage `news_sentiment`
-for the watchlist tickers. Both come through MCP servers that **Python** drives;
-nothing here crosses model context. Every item passes a subject gate and the
-materiality classifier before it is stored.
-
-`--av-budget` is a hard ceiling, not a hint. The free tier allows 25 calls a day
-for the whole profile, shared with macro. Default 0 means Yahoo only, which is a
-complete poll carrying no sentiment scores.
+Reads Yahoo Finance headlines for enabled tickers with competitor analysis and
+their declared peers. After subject filtering, materiality and deduplication,
+JEV scores the highest-ranked pending stories for each watched ticker. Cached
+scores are reused. The default call budget is `report.max_stories`. Set it to
+0 to skip scoring.
 
 ```json
-{"status": "ok", "feeds": ["yahoo", "alphavantage"], "yahoo_requests": 14,
- "alphavantage_calls": 6, "seen": 210, "new": 24, "suppressed": 22,
- "suppressed_by_class": {"noise": 36, "price_move": 13, "unclassified": 13},
+{"status": "ok", "feeds": ["yahoo"], "yahoo_requests": 14,
+ "sentiment_budget": 12, "sentiment_calls": 6, "sentiment_scored": 6,
+ "sentiment_deferred": 0, "seen": 28, "new": 8, "suppressed": 2,
+ "suppressed_by_class": {"noise": 2},
  "absorbed": 0, "seeded_tickers": [], "failures": []}
 ```
 
@@ -120,8 +117,7 @@ skill instruction so it cannot be followed differently on a Tuesday.
 {"ok": true, "quiet": false, "setups": [...], "status_lines": [...],
  "fresh_news": [...], "sectors": [...], "macro": {...}, "events": [...],
  "run": {"profile": "morning-hkt", "label": "09:00 HKT — the daily digest",
-         "alphavantage_calls_spent": 9, "alphavantage_budget": 9,
-         "news_since": "2026-08-21T09:00:00+08:00",
+         "alphavantage_calls_spent": 3, "alphavantage_budget": 3,
          "steps": {"sync": {...}, "events": {...}, "news": {...}, "macro": {...}},
          "degraded": false, "failures": []}}
 ```
@@ -133,12 +129,8 @@ why. Credentials are scrubbed from those strings — Alpha Vantage quotes the AP
 key back inside its own quota message, and that text would otherwise travel into
 the report and out to Telegram.
 
-Budgets, per profile:
-
-| profile | news calls | macro calls |
-|---|---|---|
-| `morning-hkt` | 6 | 3 |
-| `pre-us-open` | 6 | 2 |
+Both profiles use `report.max_stories` as the JEV call budget. Alpha Vantage
+macro budgets are three calls for `morning-hkt` and two for `pre-us-open`.
 
 Seventeen of the daily 25, leaving eight for whatever is asked by hand.
 

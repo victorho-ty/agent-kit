@@ -16,24 +16,8 @@ since they last ran, not in which tickers they look at — splitting the watchli
 by listing venue would mean an HK holder hears nothing about the US names they
 also hold.
 
-## The Alpha Vantage ledger
-
-25 calls a day for the entire profile, shared between news sentiment and macro.
-Two runs at nine and eight calls leaves eight spare for whatever the operator
-asks during the day, which is the point of not spending them all on a schedule.
-
-The budget is passed down as a hard ceiling rather than a hint, and every step
-reports what it actually spent. A run that quietly used twenty would take the
-evening's macro reading down with it and there would be nothing in the payload
-to say why.
-
-## Failure is partial, never fatal
-
-Yahoo is free and uncapped, so news intake survives an Alpha Vantage outage with
-no sentiment scores attached. A macro refresh that fails leaves the last stored
-readings in place. Every step's failures are collected and returned; the report
-is still built. A desk that produces nothing because one of four feeds was down
-is worse than one that says which reading is missing.
+JEV scores pending news within the report's story limit. Macro refresh has
+its own Alpha Vantage budget. Each step's failures travel with the report.
 """
 
 from __future__ import annotations
@@ -52,10 +36,6 @@ from .errors import ConfigError
 class RunProfile:
     name: str
     label: str
-    # Alpha Vantage calls this run may spend, per purpose. Yahoo is uncapped and
-    # deliberately not budgeted -- it is what keeps the desk working when the
-    # key is missing or the quota is gone.
-    av_news_calls: int
     av_macro_calls: int
     # Materiality floor for the news list. Zero keeps everything that survived
     # intake suppression, which is already the aggressive filter.
@@ -66,13 +46,11 @@ PROFILES: dict[str, RunProfile] = {
     "morning-hkt": RunProfile(
         name="morning-hkt",
         label="09:00 HKT — the daily digest",
-        av_news_calls=6,
         av_macro_calls=3,
     ),
     "pre-us-open": RunProfile(
         name="pre-us-open",
         label="30 minutes before the US open",
-        av_news_calls=6,
         av_macro_calls=2,
     ),
 }
@@ -137,15 +115,14 @@ def execute(
 
     note("events", events.refresh(conn, scope, now))
 
-    since = db.last_success(conn, "news_poll")
     note(
         "news",
         news.poll(
             conn,
             [entry for entry in config.tickers if entry.enabled],
             now,
-            av_budget=spec.av_news_calls,
-            since=since,
+            sentiment_budget=config.report.max_stories,
+            cluster_threshold=config.report.cluster_threshold,
             held=held,
         ),
     )
@@ -165,15 +142,11 @@ def execute(
         conn, config, now, commit=commit, floor=spec.news_floor, held=held
     )
 
-    spent = steps.get("news", {}).get("alphavantage_calls", 0) + steps.get("macro", {}).get(
-        "calls", 0
-    )
     payload["run"] = {
         "profile": spec.name,
         "label": spec.label,
-        "alphavantage_calls_spent": spent,
-        "alphavantage_budget": spec.av_news_calls + spec.av_macro_calls,
-        "news_since": since.isoformat() if since else None,
+        "alphavantage_calls_spent": steps.get("macro", {}).get("calls", 0),
+        "alphavantage_budget": spec.av_macro_calls if config.macro.enabled else 0,
         "steps": {
             name: {k: v for k, v in result.items() if k != "failures"}
             for name, result in steps.items()

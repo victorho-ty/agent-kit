@@ -158,20 +158,16 @@ it publishes. It wraps an undocumented endpoint and breaks without warning; when
 it does, name the field you could not get rather than substituting a remembered
 value.
 
-**`alphavantage` — sentiment, metered at 25 calls per day.** News sentiment
-scores, buzz, macro topic filters. That is the entire daily budget, and it is a
-hard rule rather than a preference:
+**`alphavantage` — macro readings, metered at 25 calls per day.** Stock-desk
+uses these calls for yields, Fed funds, CPI and unemployment.
 
 - Say what you are spending a call on, before you spend it.
 - Keep a session count and report it when you finish. At 20, stop and ask.
-- Never spend one on something the other two already answered, and never twice on
-  the same ticker in a session — reuse what is in context.
-- When exhausted, say so and answer without it. Never substitute a guess for a
-  sentiment score.
+- Reuse the same series reading within a session.
+- When exhausted, say which macro readings are unavailable.
 
-A sentiment score is a vendor model's output, not an observation. Label it
-`derived`, name the vendor, and treat it as comparable to itself over time and to
-nothing else.
+**TypeSafe JEV — stock-desk sentiment.** Use the cached Score returned by
+`stockctl`. Attribute it to JEV and label it `derived`.
 
 ---
 

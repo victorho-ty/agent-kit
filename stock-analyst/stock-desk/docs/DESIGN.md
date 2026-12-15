@@ -13,14 +13,9 @@ payload it can read in about two thousand.
 
 Four mechanisms do the work, and each is load-bearing:
 
-**Python holds the client end of the MCP pipe.** News, sentiment and macro all
-come from MCP servers, but the *agent* never calls them. Measured on this
-watchlist: one Yahoo `get_news` reply is ~6,400 tokens of JSON for ten stories,
-of which the four fields actually stored are ~15%; one Alpha Vantage
-`news_sentiment` reply is ~28,000 for fifty items, of which two survived
-filtering. Ten symbols twice a day is ~128k tokens of intake before a word is
-written. Routed through the agent that lands in context every run; routed
-through `providers/mcp_client.py` it lands in SQLite once and never again.
+**Python fetches and filters the feeds.** Yahoo Finance headlines and macro data
+arrive over MCP. JEV receives the lead headline and summary for eligible
+stories, and the agent reads the resulting report payload.
 
 **Pre-rendered status lines.** `setups.status_line` builds the one-line summary
 for every ticker that did not earn a paragraph. The agent relays them verbatim.
@@ -119,24 +114,10 @@ really happened would make the log a worse record than the broker statement.
 
 ## Why the classifier runs before the sentiment score
 
-Alpha Vantage ships a `relevance_score` that looks like a filter and is not. On
-a live NVDA query every one of fifty items scored between 0.52 and 1.00, and the
-1.00 bucket held a piece about the CEO's daughter next to a 13F filing headlined
-"NVIDIA Corporation $NVDA Stake Increased by Paladin Wealth LLC" — which the
-same vendor labelled **Bullish**.
-
-Relevance asks "is this about the company". Materiality asks "does this change
-anything". Only the second is worth waking somebody for, and no vendor supplies
-it. So `materiality.py` classifies first and the vendor's sentiment is a
-decoration on a story that already earned its place — never a reason to include
-one.
-
-The subject gate is separate again, and lives in `feeds.py`. Alpha Vantage's
-per-article `ticker_sentiment` list is *ranked*, and the top-ranked ticker is
-reliably the article's real subject: zero of the 43 off-topic items in that
-sample had NVDA at the top, while the four on-topic items that did not name NVDA
-in the title were caught by the alias check. Absolute relevance separates
-nothing; relative rank plus aliases made no errors either way.
+The ticker alias gate checks if a Yahoo headline is about the requested company.
+The materiality classifier decides whether it belongs in a report. JEV scores
+the lead article of each eligible pending story for the watched ticker, even
+when the article is about a competitor. Reports reuse the cached Score.
 
 ## Why news dedupe is scoped to the ticker
 
@@ -153,9 +134,8 @@ this reason; storage had been contradicting it.
 The free tier limits requests per *second* as well as per day, and enforces it
 by answering with HTTP 200 and a body that reads "please spread out your free
 API requests more sparingly". No error status, no retry header, and the wasted
-call still counts against the daily 25. Three of six back-to-back news calls
-came back that way. `mcp_client` sleeps between calls to the metered server and
-to no other.
+call still counts against the daily 25. `mcp_client` spaces the macro calls
+to the metered server.
 
 That same error path is why `redact()` exists: the vendor's quota message quotes
 the API key back at you, and that string would otherwise travel from the failure

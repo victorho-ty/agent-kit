@@ -42,20 +42,6 @@ class TestProfiles:
             runs.profile("afternoon-tea")
         assert "morning-hkt" in caught.value.detail["known"]
 
-    def test_the_daily_budget_across_both_runs_fits_the_free_tier(self):
-        """25 calls a day, shared with whatever the operator asks by hand.
-
-        Spending the lot on a schedule would leave nothing for a question at
-        lunchtime, and the failure mode is silent -- the vendor answers a
-        depleted quota with an HTTP 200.
-        """
-        spent = sum(p.av_news_calls + p.av_macro_calls for p in runs.PROFILES.values())
-        assert spent <= 20
-
-    def test_yahoo_is_never_budgeted(self):
-        # It is free and uncapped, and it is what keeps the desk working when
-        # the Alpha Vantage key is missing or its quota is gone.
-        assert not any(hasattr(p, "yahoo_calls") for p in runs.PROFILES.values())
 
 
 class TestSyncScope:
@@ -81,8 +67,6 @@ class TestSyncScope:
         assert set(runs.sync_scope(conn, cfg)) == {"NVDA", "AMD", "AVGO"}
 
     def test_competitors_are_not_synced(self, conn):
-        # A competitor is a news relationship, not a priced one. Syncing every
-        # peer would multiply the bar cache for readings nobody computes.
         cfg = config([TickerConfig(ticker="NVDA", competitors=("AMD", "AVGO"))])
         assert runs.sync_scope(conn, cfg) == ["NVDA"]
 

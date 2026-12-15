@@ -29,6 +29,9 @@ stockctl <command> [options]
 cd ~/projects/hermes/profile-stock-analyst/stock-desk && .venv/bin/python -m stock_desk <command>
 ```
 
+For JEV sentiment, set `TYPESAFE_API_KEY` in the shell and cron environment.
+`STOCK_DESK_SENTIMENT_MODEL` defaults to `jev-latest`.
+
 Every command prints one JSON object on stdout. Parse it. The one exception is
 `pending --count`, which prints a bare integer for shell use.
 
@@ -60,10 +63,8 @@ You do not need to filter for freshness, and you must not re-report from memory.
 and you must say so in one clause — a reading missing because a server was down
 must never look like a reading missing because nothing moved.
 
-`run.alphavantage_calls_spent` against `alphavantage_budget` is the sentiment
-and macro budget. The free tier allows 25 a day for the whole profile. If a
-failure says `quota`, sentiment scores and rate readings are unavailable until
-tomorrow; the rest of the desk is unaffected because Yahoo is uncapped.
+`run.steps.news` shows JEV calls, scored stories and deferrals. The Alpha Vantage
+budget and quota diagnostics in `run` apply to macro.
 
 ## What the payload contains
 
@@ -143,13 +144,10 @@ does not recognise are dropped at intake. `run.steps.news.suppressed_by_class`
 counts them. You do not need to filter further, and you must not ask for the
 suppressed ones — they are stored for audit, not for reading.
 
-`sentiment` is present only when Alpha Vantage carried the story. It is a
-**vendor model's output over the article text, not an observation about the
-company** — the payload says so in its `basis` field and so must you. Name the
-vendor, never average it with anything, and never let it outrank a filing. A
-sentiment label on routine 13F churn has been observed reading `Bullish`; that
-is what the classifier is for, and it is why sentiment is a decoration on a
-story that already earned its place rather than a reason to include one.
+`sentiment.score` is JEV's judgment of the headline and summary for the named
+ticker. Its scale is 0 (adverse) to 4 (favorable), with 2 neutral. Label it as
+JEV-derived and keep it subordinate to the filing and the desk's materiality
+verdict. A missing `sentiment` means the story has no score.
 
 `about_competitor` names the peer a story is about. Peer news matters for what
 it does to price, capacity and margin — not for the peer's share price.
@@ -255,8 +253,8 @@ are fine, but say so if a conclusion depends on them.
 synced. `not enough history yet` means a genuinely short listing — waiting is
 the answer, retrying is not.
 
-If a run reports every feed failing, check `.mcp.json` exists and holds the
-Alpha Vantage key. The bundle reads the same file the interactive agent does.
+Check `.mcp.json` for Yahoo news and Alpha Vantage macro failures.
+For JEV failures, check that the process inherits `TYPESAFE_API_KEY`.
 
 ## Rules
 
